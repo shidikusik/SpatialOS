@@ -8,7 +8,6 @@
 
 use eon_core::audio::{spsc, AudioEngine, SoundEvent, SpscConsumer, SpscProducer};
 
-use crate::logln;
 
 /// Ring capacity: ~0.3 s of UI sounds at 120 Hz — far more than needed.
 pub const QUEUE: usize = 512;

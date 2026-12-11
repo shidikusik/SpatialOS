@@ -19,7 +19,6 @@ use eon_core::gesture::{GestureConfig, GestureEngine, GestureFrame};
 use eon_core::tracking::{Hand, HandTracker, TrackerConfig};
 
 use crate::capture::Frame;
-use crate::logln;
 
 /// How many frames may wait for the tracker before the oldest is dropped.
 const RING: usize = 2;

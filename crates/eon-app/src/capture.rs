@@ -25,7 +25,6 @@ use eon_core::geom::{Facing, MirrorPolicy};
 use nokhwa::utils::{ApiBackend, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType};
 use nokhwa::Camera;
 
-use crate::logln;
 
 /// One converted, tightly-packed RGBA8 frame plus everything the rest of the
 /// app needs to reason about it.

@@ -122,8 +122,8 @@ impl Gpu {
                 &wgpu::DeviceDescriptor {
                     label: Some("eon-device"),
                     required_features: wgpu::Features::empty(),
-                    required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-                    memory_hints: wgpu::MemoryHints::Performance,
+                    required_limits: wgpu::Limits::downlevel_defaults()
+                        .using_resolution(adapter.limits()),
                 },
                 None,
             )
@@ -346,7 +346,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
 
         let surface_layout = wgpu::VertexBufferLayout {
@@ -377,7 +376,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
         let surface_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("eon-surface"),
@@ -408,7 +406,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
 
         let content_layout = wgpu::VertexBufferLayout {
@@ -445,7 +442,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
 
         let text_layout = wgpu::VertexBufferLayout {
@@ -482,7 +478,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
 
         let line_layout = wgpu::VertexBufferLayout {
@@ -516,7 +511,6 @@ impl Gpu {
                 compilation_options: Default::default(),
             }),
             multiview: None,
-            cache: None,
         });
 
         // --- fixed-capacity instance buffers ---------------------------------
