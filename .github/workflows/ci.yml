@@ -65,6 +65,8 @@ jobs:
 
       - name: build release
         shell: pwsh
+        # .cargo/config.toml supplies +crt-static for this target, so the exe
+        # needs no Visual C++ redistributable.
         run: |
           cargo build --release --target x86_64-pc-windows-msvc 2>&1 |
             Tee-Object -FilePath build.log
@@ -96,6 +98,14 @@ jobs:
           $i = Get-Item $exe
           "EXE {0} {1:N0} bytes" -f $i.FullName, $i.Length
           (Get-FileHash $exe -Algorithm SHA256).Hash | Out-File -FilePath exe.sha256 -Encoding utf8
+          $dumpbin = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue |
+                     Select-Object -First 1
+          if ($dumpbin) {
+            $deps = (& $dumpbin.FullName /nologo /dependents $exe) | Select-String '\.dll' |
+                    ForEach-Object { $_.Line.Trim() }
+            Write-Host ($deps -join "`n")
+            Write-Host ("::notice title=exe imports::" + ($deps -join ', '))
+          }
 
       - uses: actions/upload-artifact@v4
         with:

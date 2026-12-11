@@ -1,0 +1,12 @@
+# Static C runtime for the Windows binary.
+#
+# Without this the exe imports vcruntime140.dll, which only exists when the
+# Visual C++ redistributable happens to be installed — the classic reason a
+# downloaded binary "starts and closes immediately" on a clean laptop. With
+# +crt-static the process depends on nothing but Windows itself.
+#
+# This lives in `[target.*]` (not RUSTFLAGS) on purpose: Cargo then applies it
+# only to the final artifact, leaving build scripts and proc macros on the
+# dynamic CRT, where they belong.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -5,9 +5,10 @@ A self-contained, gesture-driven spatial desktop for Windows, written in Rust.
 [![ci](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml/badge.svg)](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml)
 
 **Download:** [latest release](https://github.com/shidikusik/SpatialOS/releases/latest) —
-`eon-spatial-1.0.0-windows-x64.zip` (exe + Russian user guide + default config) or
+`eon-spatial-1.0.1-windows-x64.zip` (exe + Russian user guide + default config) or
 `eon-spatial.exe` on its own. Unpack, run, allow the camera. No installer, no
-runtime, no network. Windows 10 1809+/11 x64, DX12, a webcam.
+runtime, no network, **no Visual C++ redistributable** (static CRT). Windows 10
+1809+/11 x64, DX12 (WARP fallback included), a webcam.
 
 Русский гайд: [`docs/GUIDE.ru.md`](docs/GUIDE.ru.md).
 
@@ -98,7 +99,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 |---|---|
 | `eon-core` (geometry, capture conversion, tracking, gestures, M3 palette/material/type, font atlas, shell, audio, diagnostics) | **142/142 unit tests pass** with `rustc 1.88.0` (`cargo test -p eon-core`) |
 | `eon-app` (renderer, scene builder, capture thread, tracker thread, audio out, entry point) | **type-checked and borrow-checked**, 10/10 unit tests pass |
-| `eon-spatial.exe` | **Built by CI on `windows-latest`** (`cargo build --release --target x86_64-pc-windows-msvc`, MSVC, LTO, strip) from the commit this release is tagged with; the binary is published in [releases](https://github.com/shidikusik/SpatialOS/releases) together with its SHA-256. 5.4 MB, no bundled DLLs. |
+| `eon-spatial.exe` | **Built by CI on `windows-latest`** with a static CRT (no `vcruntime140.dll` dependency) (`cargo build --release --target x86_64-pc-windows-msvc`, MSVC, LTO, strip) from the commit this release is tagged with; the binary is published in [releases](https://github.com/shidikusik/SpatialOS/releases) together with its SHA-256. 5.4 MB, no bundled DLLs. |
 | Compiling the whole app against the real crates | Done: `wgpu 0.20.1`, `winit 0.30.13`, `nokhwa 0.10.11`, `cpal 0.15.3` all compile and link for `x86_64-pc-windows-msvc`. The pinned versions are not guesses — three of them were corrected after the first CI run (see the commit log). |
 | Running it on real hardware | **Not verified.** CI has no camera, no GPU adapter and no screen, so no frame was ever rendered and no hand was ever tracked. The first real run is yours; the diagnostics badge and `%LOCALAPPDATA%\EonOS\eon-os.log` exist so that whatever goes wrong is visible and survivable instead of a crash. |
 

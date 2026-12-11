@@ -108,15 +108,46 @@ impl Gpu {
             .create_surface(window.clone())
             .map_err(|e| format!("create_surface: {e}"))?;
 
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            // wgpu 0.20 returns Option<Adapter> here, not Result.
-            .ok_or_else(|| "no suitable GPU adapter for this surface".to_string())?;
+        // Log every adapter the machine offers: this is the single most useful
+        // line when the renderer refuses to start on someone else's laptop.
+        for a in instance.enumerate_adapters(wgpu::Backends::all()) {
+            let i = a.get_info();
+            logln!(
+                "gpu: adapter {:?} [{}] {} ({})",
+                i.backend,
+                i.device_type,
+                i.name,
+                i.driver
+            );
+        }
+
+        // Try discrete/performance first, then integrated, then the software
+        // rasteriser (WARP) — a laptop without DX12 drivers can still run.
+        let attempts = [
+            (wgpu::PowerPreference::HighPerformance, false),
+            (wgpu::PowerPreference::LowPower, false),
+            (wgpu::PowerPreference::LowPower, true),
+        ];
+        let mut adapter = None;
+        for (power, fallback) in attempts {
+            adapter = instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: power,
+                    compatible_surface: Some(&surface),
+                    force_fallback_adapter: fallback,
+                })
+                .await;
+            if adapter.is_some() {
+                logln!("gpu: selected {power:?} fallback={fallback}");
+                break;
+            }
+        }
+        // wgpu 0.20 returns Option<Adapter> here, not Result.
+        let adapter = adapter.ok_or_else(|| {
+            "no compatible adapter (tried high-performance, low-power and the \
+             software rasteriser; the surface may be unrenderable)"
+                .to_string()
+        })?;
 
         let (device, queue) = adapter
             .request_device(
@@ -130,6 +161,23 @@ impl Gpu {
             )
             .await
             .map_err(|e| format!("request_device: {e}"))?;
+
+        // A validation error would otherwise abort the process through wgpu's
+        // default handler. Report the first one (log + dialog) and keep going:
+        // a wrong picture beats a vanished window.
+        {
+            let reported = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            device.on_uncaptured_error(Box::new(move |err| {
+                let first = !reported.swap(true, std::sync::atomic::Ordering::SeqCst);
+                logln!("wgpu: uncaptured error: {err}");
+                if first {
+                    crate::logging::fatal_dialog(&format!(
+                        "GPU validation error.\n\nThe shell keeps running, but the \
+                         picture may be wrong or incomplete.\n\n{err}"
+                    ));
+                }
+            }));
+        }
 
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -986,5 +1034,28 @@ mod tests {
             let ndc_z = clip_z / w;
             assert!(ndc_z > 0.0 && ndc_z < 1.0, "z={z} ndc_z={ndc_z}");
         }
+    }
+
+    /// `naga` is wgpu's own shader compiler, so this validates the WGSL with
+    /// exactly the front end the driver will use. Without this test a broken
+    /// shader is only discovered by the user, whose window simply vanishes.
+    fn naga_validate(name: &str, src: &str) {
+        let module = match naga::front::wgsl::parse_str(src) {
+            Ok(m) => m,
+            Err(e) => panic!("{name}: WGSL parse error:\n{}", e.emit_to_string(src)),
+        };
+        let mut validator = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        );
+        if let Err(e) = validator.validate(&module) {
+            panic!("{name}: WGSL validation error:\n{}", e.emit_to_string(src));
+        }
+    }
+
+    #[test]
+    fn shaders_parse_and_validate() {
+        naga_validate("scene.wgsl", include_str!("../shaders/scene.wgsl"));
+        naga_validate("passthrough.wgsl", include_str!("../shaders/passthrough.wgsl"));
     }
 }
