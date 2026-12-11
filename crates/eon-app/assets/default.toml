@@ -1,0 +1,43 @@
+# Eon OS Spatial Shell — default configuration
+#
+# This file is compiled into the executable (include_str!), so the shell always
+# starts from a known-good state. To override any value, drop a file named
+# `eon-spatial.toml` next to the executable (or in %APPDATA%\EonOS\) using the
+# same keys; it is overlaid at start-up and parsed without ever panicking.
+#
+# Format: `key = value`, `#` comments. Numbers are unitless unless stated.
+
+# --- camera ---------------------------------------------------------------
+camera_width = 1280        # requested capture width
+camera_height = 720        # requested capture height
+camera_fps = 30            # requested capture rate; tracking runs on this
+camera_index = 0           # 0 = first enumerated camera
+mirror = off               # EXPLICIT mirror policy: off | on (never implicit)
+fov_y_deg = 55             # must match the renderer's virtual camera
+warmup_frames = 12         # frames discarded before the stream is trusted
+
+# --- tracking / gestures --------------------------------------------------
+tracking_width = 192       # working resolution of the hand segmenter
+skin_threshold = 0.55      # 0..1 skin classifier confidence
+gesture_sensitivity = 1.0  # scales swipe / travel thresholds
+launcher_hold_ms = 450     # pinch + hold + palm-toward-camera chord
+invert_swipe = false       # flips swipe direction for mirrored rooms
+
+# --- theme ----------------------------------------------------------------
+seed_hex = "#7C6BF5"       # Material You seed colour (fallback if no camera)
+dark_scheme = true         # dark tonal surfaces
+palette_updates_per_sec = 4
+
+# --- renderer -------------------------------------------------------------
+target_fps = 0             # 0 = follow the monitor refresh (120 Hz+ capable)
+vsync = true
+debug_overlays = false
+max_panels = 6
+
+# --- audio ----------------------------------------------------------------
+audio_enabled = true
+master_gain = 0.75
+
+# --- diagnostics ----------------------------------------------------------
+diagnostics_hud = true
+panic_on_invariant = false # never crash on a failed invariant; badge instead

@@ -1,0 +1,20 @@
+[package]
+name = "eon-core"
+description = "Eon OS Spatial Shell core: typed coordinate spaces, pure-Rust hand tracking, gesture state machines, Material You tokens, shell logic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# INTENTIONAL: eon-core has ZERO third-party dependencies.
+# Everything in this crate is pure `std` so that the spatial math, CV pipeline,
+# gesture engine and Material You colour science can be compiled, fuzzed and
+# unit-tested anywhere (including CI containers with no GPU and no network).
+[dependencies]
+
+[lib]
+name = "eon_core"
+path = "src/lib.rs"
+
+[features]
+default = []

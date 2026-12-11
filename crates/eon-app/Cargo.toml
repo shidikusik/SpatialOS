@@ -1,0 +1,24 @@
+[package]
+name = "eon-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Eon OS Spatial Shell — a gesture-driven spatial desktop for Windows (wgpu + winit + Media Foundation + WASAPI)"
+publish = false
+
+[[bin]]
+name = "eon-spatial"
+path = "src/main.rs"
+
+[dependencies]
+eon-core = { path = "../eon-core", version = "1.0.0" }
+wgpu = "=0.20.1"
+winit = "=0.29.15"
+# `input-native` selects the OS backend that ships with the platform:
+# Media Foundation (MSMF) on Windows, V4L2 on Linux. No bundled codecs, no
+# GStreamer, no runtime plugins.
+nokhwa = { version = "=0.10.7", default-features = false, features = ["input-native"] }
+cpal = "=0.15.3"
+pollster = "=0.3.0"
+jpeg-decoder = { version = "=0.3.1", default-features = false }
