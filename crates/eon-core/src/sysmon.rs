@@ -242,7 +242,6 @@ mod win {
         pub fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime)
             -> i32;
         pub fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
-        pub fn GetTickCount64() -> u64;
         pub fn SetProcessDpiAwarenessContext(value: *mut c_void) -> i32;
     }
 }

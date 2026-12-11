@@ -610,10 +610,8 @@ struct JpegDecoderImpl;
 
 impl JpegDecoder for JpegDecoderImpl {
     fn decode_rgba(&mut self, jpeg: &[u8], out: &mut [u8], dims: (u32, u32)) -> bool {
-        let mut dec = match jpeg_decoder::Decoder::new(std::io::Cursor::new(jpeg)) {
-            Ok(d) => d,
-            Err(_) => return false,
-        };
+        // jpeg-decoder 0.3 constructs infallibly; the failure surfaces at decode().
+        let mut dec = jpeg_decoder::Decoder::new(std::io::Cursor::new(jpeg));
         let pixels = match dec.decode() {
             Ok(p) => p,
             Err(e) => {

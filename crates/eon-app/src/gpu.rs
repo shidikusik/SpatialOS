@@ -115,7 +115,8 @@ impl Gpu {
                 force_fallback_adapter: false,
             })
             .await
-            .map_err(|e| format!("no suitable GPU adapter: {e}"))?;
+            // wgpu 0.20 returns Option<Adapter> here, not Result.
+            .ok_or_else(|| "no suitable GPU adapter for this surface".to_string())?;
 
         let (device, queue) = adapter
             .request_device(

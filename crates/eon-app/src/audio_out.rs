@@ -6,6 +6,7 @@
 //! frame in the renderer can never cause an audio glitch, and a slow audio
 //! device can never stall the UI thread.
 
+use cpal::traits::StreamTrait;
 use eon_core::audio::{spsc, AudioEngine, SoundEvent, SpscConsumer, SpscProducer};
 
 
