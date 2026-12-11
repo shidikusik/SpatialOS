@@ -58,12 +58,14 @@ fn main() {
     // --- platform link hints ------------------------------------------------
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.contains("windows-msvc") {
-        // `/SUBSYSTEM:WINDOWS` is also requested by `#![windows_subsystem]`;
-        // passing it here keeps the intent visible in the build log and makes
-        // the binary work even if the attribute is stripped by a downstream
-        // crate that re-exports `main`.
-        println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS");
-        // Large-address awareness + no incremental-link artefacts in release.
+        // NOTE: the console-less subsystem comes from
+        // `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`
+        // in `main.rs`. Passing a bare `/SUBSYSTEM:WINDOWS` link arg here would
+        // also hit the test harness target, where it asks the linker for a
+        // `WinMain` that does not exist (LNK2019), so `cargo test -p eon-app`
+        // would fail to link. The attribute sets `/ENTRY` correctly and is
+        // disabled for debug builds.
+        // Large-address awareness for the 64-bit process.
         println!("cargo:rustc-link-arg-bins=/LARGEADDRESSAWARE");
     }
 

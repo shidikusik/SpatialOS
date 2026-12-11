@@ -48,11 +48,20 @@ jobs:
             target
           key: win-cargo-${{ hashFiles('**/Cargo.toml') }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            win-cargo-${{ hashFiles('**/Cargo.toml') }}-
             win-cargo-
 
-      - name: unit tests (engine, no third-party deps)
-        run: cargo test -p eon-core
+      - name: unit tests (engine)
+        shell: pwsh
+        run: |
+          cargo test -p eon-core 2>&1 | Tee-Object -FilePath test-core.log
+          exit $LASTEXITCODE
+
+      - name: unit tests (app: shader/layout contracts)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          cargo test -p eon-app 2>&1 | Tee-Object -FilePath test-app.log
+          exit $LASTEXITCODE
 
       - name: build release
         shell: pwsh
@@ -61,26 +70,23 @@ jobs:
             Tee-Object -FilePath build.log
           exit $LASTEXITCODE
 
-      # The runner's raw logs live on storage this project's tooling cannot read,
-      # so a failing build publishes the tail of its log as a PR comment.
-      - name: surface build log
-        if: failure()
+      # The runner's raw logs live on storage that this project's tooling cannot
+      # read, so failures publish the tail of the log as a PR comment.
+      - name: surface logs
+        if: always()
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not (Test-Path build.log)) { exit 0 }
-          Get-Content build.log | Select-Object -Last 300 | Out-File -FilePath err.txt -Encoding utf8
+          $bad = Get-ChildItem -Filter *.log -ErrorAction SilentlyContinue |
+                 Where-Object { (Get-Content $_.FullName -Raw) -match 'error\[E|FAILED|error:' }
+          if (-not $bad) { exit 0 }
           $pr = gh pr list --head "$env:GITHUB_REF_NAME" --json number --jq '.[0].number'
-          if ($pr) {
-            gh pr comment $pr --body-file err.txt
-          } else {
-            Get-Content err.txt
+          foreach ($f in $bad) {
+            "=== $($f.Name) (tail)" | Out-File -FilePath err.txt -Encoding utf8
+            Get-Content $f.FullName | Select-Object -Last 200 | Out-File -FilePath err.txt -Append -Encoding utf8
+            if ($pr) { gh pr comment $pr --body-file err.txt } else { Get-Content err.txt }
           }
-
-      - name: "unit tests (app: shader/layout contracts)"
-        run: cargo test -p eon-app
-        continue-on-error: true
 
       - name: report artefact
         shell: pwsh
@@ -89,7 +95,7 @@ jobs:
           if (-not (Test-Path $exe)) { throw "missing $exe" }
           $i = Get-Item $exe
           "EXE {0} {1:N0} bytes" -f $i.FullName, $i.Length
-          Get-Content Cargo.lock | Select-Object -First 5
+          (Get-FileHash $exe -Algorithm SHA256).Hash | Out-File -FilePath exe.sha256 -Encoding utf8
 
       - uses: actions/upload-artifact@v4
         with:
@@ -97,4 +103,49 @@ jobs:
           if-no-files-found: error
           path: |
             target/x86_64-pc-windows-msvc/release/eon-spatial.exe
+            exe.sha256
             Cargo.lock
+
+  # Publishing happens on the runner, because release assets must be built
+  # from the tagged source and uploaded with the repository token.
+  release:
+    name: publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, core]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: eon-spatial-windows-x64
+          path: dist
+
+      - name: stage release bundle
+        shell: pwsh
+        run: |
+          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist/bundle | Out-Null
+          Copy-Item dist/eon-spatial.exe dist/bundle/
+          Copy-Item docs/GUIDE.ru.md dist/bundle/
+          Copy-Item README.md dist/bundle/
+          Copy-Item crates/eon-app/assets/default.toml dist/bundle/
+          Copy-Item LICENSE dist/bundle/
+          Compress-Archive -Path dist/bundle/* -DestinationPath "dist/eon-spatial-$ver-windows-x64.zip" -Force
+          Get-ChildItem dist | Select-Object Name,Length
+
+      - name: publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" `
+            --title "Eon OS Spatial Shell $env:GITHUB_REF_NAME" `
+            --notes-file RELEASE_NOTES.md `
+            --verify-tag
+          gh release upload "$env:GITHUB_REF_NAME" `
+            "dist/eon-spatial.exe" `
+            "dist/eon-spatial-$($env:GITHUB_REF_NAME.TrimStart('v'))-windows-x64.zip" `
+            "docs/GUIDE.ru.md" `
+            "dist/exe.sha256" `
+            --clobber
