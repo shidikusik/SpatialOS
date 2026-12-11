@@ -28,3 +28,8 @@ nokhwa = { version = "=0.10.11", default-features = false, features = ["input-na
 cpal = "=0.15.3"
 pollster = "=0.3.0"
 jpeg-decoder = { version = "=0.3.1", default-features = false }
+
+[dev-dependencies]
+# `naga` is the WGSL compiler wgpu itself uses. Validating the shaders in a test
+# means a broken shader fails CI instead of making a user's window disappear.
+naga = { version = "0.20", features = ["wgsl-in"] }

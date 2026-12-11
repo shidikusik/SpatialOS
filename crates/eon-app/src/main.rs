@@ -66,7 +66,9 @@ const ASSET_README: &str = include_str!("../assets/README.txt");
 const CONFIG_FILE: &str = "eon-spatial.toml";
 
 fn main() {
+    logging::attach_console_if_requested();
     let log_path = logging::init();
+    install_panic_hook();
     eon_core::sysmon::init_dpi_awareness();
     logln!(
         "{PRODUCT} {} — build {} ({}) target {} profile {}",
@@ -106,6 +108,10 @@ fn main() {
         Ok(e) => e,
         Err(e) => {
             logln!("fatal: event loop: {e}");
+            logging::fatal_dialog(&format!(
+                "Could not start the window system.\n\n{e}\n\nLog:\n{}",
+                logging::log_path().map(|p| p.display().to_string()).unwrap_or_default()
+            ));
             return;
         }
     };
@@ -115,6 +121,30 @@ fn main() {
         logln!("fatal: run_app: {e}");
     }
     logln!("exit: {}", if app.exit_reason.is_empty() { "clean" } else { &app.exit_reason });
+}
+
+/// The release binary has no console, so an aborting panic is otherwise an
+/// unexplained disappearance. Record it in the log and show it to the user.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let mut msg = String::from("Eon OS Spatial Shell stopped unexpectedly.\n\n");
+        let payload = info.payload();
+        if let Some(s) = payload.downcast_ref::<&str>() {
+            msg.push_str(s);
+        } else if let Some(s) = payload.downcast_ref::<String>() {
+            msg.push_str(s);
+        } else {
+            msg.push_str("(panic without a message)");
+        }
+        if let Some(loc) = info.location() {
+            msg.push_str(&format!("\n\n  at {}:{}:{}", loc.file(), loc.line(), loc.column()));
+        }
+        if let Some(p) = logging::log_path() {
+            msg.push_str(&format!("\n\nFull log:\n{}", p.display()));
+        }
+        logln!("PANIC: {}", msg.replace('\n', " | "));
+        logging::fatal_dialog(&msg);
+    }));
 }
 
 struct App {
@@ -274,6 +304,12 @@ impl App {
             Err(e) => {
                 self.exit_reason = format!("no usable GPU: {e}");
                 logln!("fatal: {e}");
+                logging::fatal_dialog(&format!(
+                    "The renderer could not start.\n\n{e}\n\n\
+                     The shell needs DirectX 12 (any GPU from 2018 or newer, \
+                     integrated graphics included).\n\nLog:\n{}",
+                    logging::log_path().map(|p| p.display().to_string()).unwrap_or_default()
+                ));
                 event_loop.exit();
                 return;
             }
@@ -353,6 +389,10 @@ impl App {
             Err(e) => {
                 self.exit_reason = format!("window creation failed: {e}");
                 logln!("fatal: {e}");
+                logging::fatal_dialog(&format!(
+                    "Could not create the window.\n\n{e}\n\nLog:\n{}",
+                    logging::log_path().map(|p| p.display().to_string()).unwrap_or_default()
+                ));
                 event_loop.exit();
             }
         }
