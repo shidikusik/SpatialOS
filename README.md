@@ -190,7 +190,7 @@ A failed invariant downgrades to a badge and a log line. Panics are reserved for
 ```toml
 wgpu   = "=0.20.1"    # DX12 backend
 winit  = "=0.29.15"   # window + event loop
-nokhwa = "=0.10.7"    # Media Foundation capture (features = ["input-native"])
+nokhwa = "=0.10.11"   # Media Foundation capture (features = ["input-native"])
 cpal   = "=0.15.3"    # WASAPI output
 pollster   = "=0.3.0"
 jpeg-decoder = "=0.3.1"   # pure-Rust baseline JPEG for MJPEG cameras

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 description = "Eon OS Spatial Shell — a gesture-driven spatial desktop for Windows (wgpu + winit + Media Foundation + WASAPI)"
 publish = false
 
@@ -18,7 +19,10 @@ winit = "=0.29.15"
 # `input-native` selects the OS backend that ships with the platform:
 # Media Foundation (MSMF) on Windows, V4L2 on Linux. No bundled codecs, no
 # GStreamer, no runtime plugins.
-nokhwa = { version = "=0.10.7", default-features = false, features = ["input-native"] }
+# 0.10.11 is the first release whose MSMF backend matches
+# nokhwa-bindings-windows 0.4.6 (which returns a capture timestamp alongside the
+# frame bytes); 0.10.7 fails to compile against it.
+nokhwa = { version = "=0.10.11", default-features = false, features = ["input-native"] }
 cpal = "=0.15.3"
 pollster = "=0.3.0"
 jpeg-decoder = { version = "=0.3.1", default-features = false }

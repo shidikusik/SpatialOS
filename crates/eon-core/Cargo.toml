@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 
 # INTENTIONAL: eon-core has ZERO third-party dependencies.
 # Everything in this crate is pure `std` so that the spatial math, CV pipeline,

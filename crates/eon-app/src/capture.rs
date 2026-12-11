@@ -530,9 +530,10 @@ fn open_camera(c: &CaptureConfig, shared: &Shared) -> Result<Camera, String> {
         FrameFormat::RAWBGR,
         FrameFormat::RAWRGB,
     ];
+    // nokhwa's signature is `with_formats(requested, decoder_formats)`.
     let request = RequestedFormat::with_formats(
-        &formats,
         RequestedFormatType::AbsoluteHighestFrameRate,
+        &formats,
     );
     let mut camera = Camera::new(index, request).map_err(|e| e.to_string())?;
     camera.open_stream().map_err(|e| e.to_string())?;
