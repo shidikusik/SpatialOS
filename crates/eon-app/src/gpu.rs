@@ -113,7 +113,7 @@ impl Gpu {
         for a in instance.enumerate_adapters(wgpu::Backends::all()) {
             let i = a.get_info();
             logln!(
-                "gpu: adapter {:?} [{}] {} ({})",
+                "gpu: adapter {:?} [{:?}] {} ({})",
                 i.backend,
                 i.device_type,
                 i.name,
