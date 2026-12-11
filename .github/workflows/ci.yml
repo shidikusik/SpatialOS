@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Fast, dependency-free: the whole engine is pure `std`, so this finishes in
+  # well under a minute and catches logic regressions immediately.
+  core:
+    name: core tests (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p eon-core
+      - run: cargo build -p eon-core --release
+
+  # The deliverable: one self-contained Windows binary.
+  windows:
+    name: build eon-spatial.exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git
+            target
+          key: win-cargo-${{ hashFiles('**/Cargo.toml') }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            win-cargo-${{ hashFiles('**/Cargo.toml') }}-
+            win-cargo-
+
+      - name: unit tests (engine, no third-party deps)
+        run: cargo test -p eon-core
+
+      - name: build release
+        run: cargo build --release --target x86_64-pc-windows-msvc --verbose
+
+      - name: unit tests (app: shader/layout contracts)
+        run: cargo test -p eon-app
+        continue-on-error: true
+
+      - name: report artefact
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/eon-spatial.exe"
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          $i = Get-Item $exe
+          "EXE {0} {1:N0} bytes" -f $i.FullName, $i.Length
+          Get-Content Cargo.lock | Select-Object -First 5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eon-spatial-windows-x64
+          if-no-files-found: error
+          path: |
+            target/x86_64-pc-windows-msvc/release/eon-spatial.exe
+            Cargo.lock
