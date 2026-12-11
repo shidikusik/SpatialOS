@@ -107,7 +107,10 @@ jobs:
             Cargo.lock
 
   # Publishing happens on the runner, because release assets must be built
-  # from the tagged source and uploaded with the repository token.
+  # from the tagged source and uploaded with the repository token. The runner's
+  # raw logs are not reachable from this project's tooling, so every step wraps
+  # its work in try/catch and emits an `::error::` annotation that survives in
+  # the checks API.
   release:
     name: publish release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -116,36 +119,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # upload-artifact keeps paths relative to the common ancestor of the
+      # uploaded files, so the exe lands nested under target/.../release/.
       - uses: actions/download-artifact@v4
         with:
           name: eon-spatial-windows-x64
-          path: dist
+          path: dl
 
-      - name: stage release bundle
+      - name: stage bundle
         shell: pwsh
         run: |
-          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
-          New-Item -ItemType Directory -Force -Path dist/bundle | Out-Null
-          Copy-Item dist/eon-spatial.exe dist/bundle/
-          Copy-Item docs/GUIDE.ru.md dist/bundle/
-          Copy-Item README.md dist/bundle/
-          Copy-Item crates/eon-app/assets/default.toml dist/bundle/
-          Copy-Item LICENSE dist/bundle/
-          Compress-Archive -Path dist/bundle/* -DestinationPath "dist/eon-spatial-$ver-windows-x64.zip" -Force
-          Get-ChildItem dist | Select-Object Name,Length
+          $ErrorActionPreference = 'Stop'
+          try {
+            $exe = Get-ChildItem -Path dl -Recurse -Filter eon-spatial.exe | Select-Object -First 1
+            if (-not $exe) { throw "eon-spatial.exe not found in the artefact" }
+            $sha = Get-ChildItem -Path dl -Recurse -Filter exe.sha256 | Select-Object -First 1
+            $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+            New-Item -ItemType Directory -Force -Path dist/bundle | Out-Null
+            Copy-Item $exe.FullName dist/bundle/eon-spatial.exe
+            if ($sha) { Copy-Item $sha.FullName dist/bundle/exe.sha256 }
+            Copy-Item docs/GUIDE.ru.md dist/bundle/
+            Copy-Item README.md dist/bundle/
+            Copy-Item RELEASE_NOTES.md dist/bundle/
+            Copy-Item crates/eon-app/assets/default.toml dist/bundle/
+            Copy-Item LICENSE dist/bundle/
+            Compress-Archive -Path dist/bundle/* -DestinationPath "dist/eon-spatial-$ver-windows-x64.zip" -Force
+            Get-ChildItem dist | Select-Object Name,Length | Out-String | Write-Host
+          } catch {
+            Write-Host "::error title=stage bundle::$($_ | Out-String)"
+            throw
+          }
 
       - name: publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:GITHUB_REF_NAME" `
-            --title "Eon OS Spatial Shell $env:GITHUB_REF_NAME" `
-            --notes-file RELEASE_NOTES.md `
-            --verify-tag
-          gh release upload "$env:GITHUB_REF_NAME" `
-            "dist/eon-spatial.exe" `
-            "dist/eon-spatial-$($env:GITHUB_REF_NAME.TrimStart('v'))-windows-x64.zip" `
-            "docs/GUIDE.ru.md" `
-            "dist/exe.sha256" `
-            --clobber
+          $ErrorActionPreference = 'Stop'
+          try {
+            $ver = $env:GITHUB_REF_NAME.TrimStart('v')
+            gh release create $env:GITHUB_REF_NAME --title "Eon OS Spatial Shell $env:GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with $LASTEXITCODE" }
+            gh release upload $env:GITHUB_REF_NAME dist/bundle/eon-spatial.exe "dist/eon-spatial-$ver-windows-x64.zip" dist/bundle/exe.sha256 docs/GUIDE.ru.md --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with $LASTEXITCODE" }
+            gh release view $env:GITHUB_REF_NAME --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
+          } catch {
+            Write-Host "::error title=publish release::$($_ | Out-String)"
+            throw
+          }
