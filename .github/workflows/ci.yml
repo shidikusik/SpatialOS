@@ -56,7 +56,7 @@ jobs:
           cargo test -p eon-core 2>&1 | Tee-Object -FilePath test-core.log
           exit $LASTEXITCODE
 
-      - name: unit tests (app: shader/layout contracts)
+      - name: "unit tests (app: shader/layout contracts)"
         shell: pwsh
         continue-on-error: true
         run: |
