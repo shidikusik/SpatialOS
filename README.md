@@ -2,6 +2,15 @@
 
 A self-contained, gesture-driven spatial desktop for Windows, written in Rust.
 
+[![ci](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml/badge.svg)](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml)
+
+**Download:** [latest release](https://github.com/shidikusik/SpatialOS/releases/latest) —
+`eon-spatial-1.0.0-windows-x64.zip` (exe + Russian user guide + default config) or
+`eon-spatial.exe` on its own. Unpack, run, allow the camera. No installer, no
+runtime, no network. Windows 10 1809+/11 x64, DX12, a webcam.
+
+Русский гайд: [`docs/GUIDE.ru.md`](docs/GUIDE.ru.md).
+
 Point your palm at the camera, pinch, and hold: a radial launcher blooms in the air in front of you. Draw a window out of it, drag it with a pinch, spin it with two hands, scribble on it, play a synth pad with an air tap. The mouse and the keyboard are never consulted — **gestures are the only input** — and the entire UI is painted by custom WGSL shaders on top of the live camera feed, tinted with a Material You palette sampled from the room itself.
 
 ```
@@ -89,8 +98,9 @@ cargo build --release --target x86_64-pc-windows-msvc
 |---|---|
 | `eon-core` (geometry, capture conversion, tracking, gestures, M3 palette/material/type, font atlas, shell, audio, diagnostics) | **142/142 unit tests pass** with `rustc 1.88.0` (`cargo test -p eon-core`) |
 | `eon-app` (renderer, scene builder, capture thread, tracker thread, audio out, entry point) | **type-checked and borrow-checked**, 10/10 unit tests pass |
-| `target/release/eon-spatial.exe` | **NOT built in this environment.** The sandbox that produced this source has no crates.io and no Windows target, so `wgpu`, `winit`, `nokhwa` and `cpal` could not be downloaded. The app crate was validated against hand-written API shims of the *exact* pinned versions (see §8) — that catches type, borrow and layout errors, but it is not a substitute for a real `cargo build` on Windows. |
-| Rendered frames | Never observed here. First-run visual issues are possible; the diagnostics badge and the log are designed to make them obvious and survivable. |
+| `eon-spatial.exe` | **Built by CI on `windows-latest`** (`cargo build --release --target x86_64-pc-windows-msvc`, MSVC, LTO, strip) from the commit this release is tagged with; the binary is published in [releases](https://github.com/shidikusik/SpatialOS/releases) together with its SHA-256. 5.4 MB, no bundled DLLs. |
+| Compiling the whole app against the real crates | Done: `wgpu 0.20.1`, `winit 0.30.13`, `nokhwa 0.10.11`, `cpal 0.15.3` all compile and link for `x86_64-pc-windows-msvc`. The pinned versions are not guesses — three of them were corrected after the first CI run (see the commit log). |
+| Running it on real hardware | **Not verified.** CI has no camera, no GPU adapter and no screen, so no frame was ever rendered and no hand was ever tracked. The first real run is yours; the diagnostics badge and `%LOCALAPPDATA%\EonOS\eon-os.log` exist so that whatever goes wrong is visible and survivable instead of a crash. |
 
 If the first `cargo build` reports a mismatch in a third-party API, the fix is localised: every call into `wgpu`, `winit`, `nokhwa` and `cpal` lives in `crates/eon-app/src/{gpu,main,capture,audio_out}.rs`, one module per dependency.
 
@@ -200,10 +210,11 @@ jpeg-decoder = "=0.3.1"   # pure-Rust baseline JPEG for MJPEG cameras
 SDF text atlas, the M3 palette maths and the JPEG-free colour conversion. Values
 are `=`-pinned so a rebuild resolves the same versions.
 
-`Cargo.lock` in this checkout contains the two workspace members only: the exact
-dependency graph is recorded by the first `cargo build`, which is why the file
-should be committed right after that build (all versions are already pinned by
-`Cargo.toml`, so the resolution is deterministic).
+`Cargo.lock` in this checkout lists the two workspace members only. The full
+graph is written by the first `cargo build`; because every third-party
+dependency is `=`-pinned in `Cargo.toml`, that resolution is deterministic, and
+it is exactly what the CI release build used. Commit the regenerated lock when
+you first build locally.
 
 ---
 
