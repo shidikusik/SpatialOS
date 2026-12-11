@@ -56,7 +56,7 @@ jobs:
       - name: build release
         run: cargo build --release --target x86_64-pc-windows-msvc --verbose
 
-      - name: unit tests (app: shader/layout contracts)
+      - name: "unit tests (app: shader/layout contracts)"
         run: cargo test -p eon-app
         continue-on-error: true
 
