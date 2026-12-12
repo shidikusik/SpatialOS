@@ -27,8 +27,29 @@ pub const CONTENT_CAP: usize = 6144;
 pub const TEXT_CAP: usize = 12288;
 pub const LINE_CAP: usize = 8192;
 pub const MAX_BATCHES: usize = 48;
+/// Uniform slot stride for the per-panel dynamic offsets. wgpu requires dynamic
+/// offsets to be a multiple of `min_uniform_buffer_offset_alignment` (256).
+const PANEL_STRIDE: usize = 256;
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// Depth state for pipelines that paint *over* the scene and must ignore it
+/// (camera passthrough, adaptive scrim, debug lines).
+///
+/// Every pipeline used in the shared `eon-frame` pass has to declare a
+/// depth-stencil state matching the pass attachment. Leaving one out makes wgpu
+/// reject the whole pass at draw time ("Render pipeline targets are incompatible
+/// with render pass"), which silently produced an empty window — hence the
+/// explicit helper and the `pipelines_declare_a_depth_state` test.
+fn overlay_depth_state() -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: DEPTH_FORMAT,
+        depth_write_enabled: false,
+        depth_compare: wgpu::CompareFunction::Always,
+        stencil: wgpu::StencilState::default(),
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -292,7 +313,9 @@ impl Gpu {
         });
         let panel_ubo = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("eon-panel-ubo"),
-            size: (std::mem::size_of::<PanelU>() * MAX_BATCHES) as u64,
+            // One 256-byte slot per panel, not a packed array: the dynamic
+            // offsets address slots, so the buffer has to span them.
+            size: (PANEL_STRIDE * MAX_BATCHES) as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -382,7 +405,7 @@ impl Gpu {
                 unclipped_depth: false,
                 conservative: false,
             },
-            depth_stencil: None,
+            depth_stencil: Some(overlay_depth_state()),
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &pass_mod,
@@ -412,7 +435,7 @@ impl Gpu {
                 compilation_options: Default::default(),
             },
             primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
+            depth_stencil: Some(overlay_depth_state()),
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &scene_mod,
@@ -547,7 +570,7 @@ impl Gpu {
                 topology: wgpu::PrimitiveTopology::LineList,
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: Some(overlay_depth_state()),
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &scene_mod,
@@ -693,20 +716,21 @@ impl Gpu {
 
         // Panel uniforms (dynamic offsets, 256-byte stride).
         let batches = draw.batches.len().min(MAX_BATCHES);
-        if batches > 0 {
-            let mut panels = [PanelU::default(); MAX_BATCHES];
-            for (i, b) in draw.batches.iter().take(batches).enumerate() {
-                panels[i] = PanelU {
-                    center: [b.center.x, b.center.y, b.center.z, b.scale],
-                    right: [b.right.x, b.right.y, b.right.z, 0.0],
-                    up: [b.up.x, b.up.y, b.up.z, 0.0],
-                    size: [b.half.x, b.half.y, b.opacity, 0.0],
-                };
-            }
+        for (i, b) in draw.batches.iter().take(batches).enumerate() {
+            let panel = PanelU {
+                center: [b.center.x, b.center.y, b.center.z, b.scale],
+                right: [b.right.x, b.right.y, b.right.z, 0.0],
+                up: [b.up.x, b.up.y, b.up.z, 0.0],
+                size: [b.half.x, b.half.y, b.opacity, 0.0],
+            };
+            // One uniform slot per panel, PANEL_STRIDE bytes apart: the bind
+            // group is bound with `i * PANEL_STRIDE` as the dynamic offset, so
+            // writing the structs densely from offset 0 would feed every panel
+            // after the first somebody else's transform.
             self.queue.write_buffer(
                 &self.panel_ubo,
-                0,
-                crate::bytes::as_bytes(&panels[..batches]),
+                (i as u64) * PANEL_STRIDE as u64,
+                crate::bytes::one(&panel),
             );
         }
 
@@ -785,7 +809,7 @@ impl Gpu {
             pass.set_bind_group(0, &self.frame_bg, &[]);
             pass.set_vertex_buffer(0, self.content_buf.slice(..));
             for (i, b) in draw.batches.iter().take(batches).enumerate() {
-                let offset = (i * 256) as u32;
+                let offset = (i * PANEL_STRIDE) as u32;
                 pass.set_bind_group(1, &self.panel_bg, &[offset]);
                 if b.content.1 > 0 {
                     pass.set_pipeline(&self.content_pipe);
@@ -988,8 +1012,10 @@ mod tests {
     fn uniform_layouts_match_the_shader() {
         assert_eq!(core::mem::size_of::<FrameU>(), 112);
         assert_eq!(core::mem::size_of::<PanelU>(), 64);
-        // Dynamic uniform offsets must be 256-byte aligned.
-        assert!(256 % core::mem::align_of::<PanelU>() == 0);
+        // Dynamic uniform offsets must be 256-byte aligned, and every panel
+        // slot has to fit inside its stride.
+        assert!(PANEL_STRIDE % core::mem::align_of::<PanelU>() == 0);
+        assert!(core::mem::size_of::<PanelU>() <= PANEL_STRIDE);
     }
 
     /// Column-major clip-space transform used by the tests below.
@@ -1057,5 +1083,24 @@ mod tests {
     fn shaders_parse_and_validate() {
         naga_validate("scene.wgsl", include_str!("../shaders/scene.wgsl"));
         naga_validate("passthrough.wgsl", include_str!("../shaders/passthrough.wgsl"));
+    }
+
+    /// The `eon-frame` pass always carries a `Depth32Float` attachment, and wgpu
+    /// rejects any pipeline in it that omits the depth-stencil state (the error
+    /// surfaced at draw time and blanked the whole frame). A pipeline
+    /// constructor here has no way to test this without a GPU, so check the
+    /// source: no pipeline descriptor may leave the depth state unwired.
+    #[test]
+    fn pipelines_declare_a_depth_state() {
+        let src = include_str!("gpu.rs");
+        // Assembled at run time so this assertion does not match itself.
+        let needle = ["depth_stencil", ": None"].concat();
+        assert!(
+            !src.contains(&needle),
+            "every pipeline used in the eon-frame pass must declare the depth \
+             attachment (use overlay_depth_state() for pass-through painters)"
+        );
+        assert_eq!(overlay_depth_state().format, DEPTH_FORMAT);
+        assert!(!overlay_depth_state().depth_write_enabled);
     }
 }
