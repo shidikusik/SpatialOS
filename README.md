@@ -5,7 +5,7 @@ A self-contained, gesture-driven spatial desktop for Windows, written in Rust.
 [![ci](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml/badge.svg)](https://github.com/shidikusik/SpatialOS/actions/workflows/ci.yml)
 
 **Download:** [latest release](https://github.com/shidikusik/SpatialOS/releases/latest) —
-`eon-spatial-1.0.1-windows-x64.zip` (exe + Russian user guide + default config) or
+`eon-spatial-1.0.2-windows-x64.zip` (exe + Russian user guide + default config) or
 `eon-spatial.exe` on its own. Unpack, run, allow the camera. No installer, no
 runtime, no network, **no Visual C++ redistributable** (static CRT). Windows 10
 1809+/11 x64, DX12 (WARP fallback included), a webcam.

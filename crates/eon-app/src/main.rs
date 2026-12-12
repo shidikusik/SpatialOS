@@ -408,6 +408,20 @@ impl App {
             std::thread::sleep(std::time::Duration::from_millis(16));
             return;
         }
+        // Self-healing swap chain: whatever order winit delivered `Resized` in,
+        // the surface must match the client area *before* we render. A stale
+        // size presents a small image in a big window (black margin) and cannot
+        // be recovered from the event alone.
+        {
+            let inner = window.inner_size();
+            if let Some(gpu) = self.gpu.as_mut() {
+                if gpu.size() != (inner.width, inner.height) {
+                    gpu.resize((inner.width, inner.height));
+                    logln!("surface: reconciled to {}x{}", inner.width, inner.height);
+                }
+            }
+        }
+
         let now = self.now();
         let dt_s = match self.last_frame_ms {
             Some(prev) => ((now - prev) / 1000.0).clamp(0.0005, 0.1) as f32,
